@@ -1,6 +1,6 @@
 """A GPS receiver speaking NMEA 0183.
 
-It sends $GPRMC and $GPGGA for a vessel moving on a straight course, and answers the
+It sends $GPRMC and $GPGGA for a vehicle moving on a straight course, and answers the
 MediaTek-style rate command ($PMTK220,<ms>*CS) as such receivers do: it acknowledges with
 $PMTK001,220,3 and switches to the requested rate. A fix can be lost for a while
 (`fix_lost`), which a real receiver reports with status V and quality 0 while it keeps talking.
@@ -36,8 +36,9 @@ class Gps(Device):
 
     @classmethod
     def options(cls):
-        # Off Nouakchott, heading west at 2.4 m/s; fix_lost = [[start, end], …] in seconds.
-        return {"lat": 18.0858, "lon": -16.0302, "speed_ms": 2.4, "course": 270.0, "rate_hz": 1.0, "fix_lost": []}
+        # A utility truck in Waterloo, Ontario, heading north at 50 km/h;
+        # fix_lost = [[start, end], …] in seconds.
+        return {"lat": 43.4643, "lon": -80.5204, "speed_ms": 13.9, "course": 0.0, "rate_hz": 1.0, "fix_lost": []}
 
     def __init__(self, **options):
         super().__init__(**options)

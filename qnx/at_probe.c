@@ -88,8 +88,8 @@ int main(int argc, char **argv)
 			sscanf(info, "+CSQ: %d", &rssi);
 		printf("signal: rssi %d (%d dBm)\n", rssi, rssi >= 0 && rssi < 99 ? -113 + 2 * rssi : 0);
 		at("AT+CMGF=1", NULL, 0, 1.0);
-		if (at("AT+CMGS=\"+22200000000\"", NULL, 0, 2.0) == 1) {
-			const char msg[] = "boat 7: position ok\x1a";
+		if (at("AT+CMGS=\"+15195550100\"", NULL, 0, 2.0) == 1) {
+			const char msg[] = "unit 7: position ok\x1a";
 			write(fd, msg, sizeof(msg) - 1);
 			info[0] = 0;
 			/* The reply to the text: +CMGS: <ref> then OK. */

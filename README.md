@@ -21,7 +21,7 @@ byte is recorded, and a lab file can run your QNX program against it all and say
 ```
 
 Why: code that talks to GPS receivers, motor controllers, sensors and PLCs is hard to test.
-The device is on a bench (or a boat), faults are hard to reproduce, and CI has no serial port.
+The device is on a bench (or in a vehicle), faults are hard to reproduce, and CI has no serial port.
 With qnx-serial-lab the device is a file, the fault happens at second 8 every time, and the
 QNX program sees a real 16550 UART through the real QNX driver: nothing in the program changes.
 
@@ -100,7 +100,7 @@ command's output against `expect` (and `reject`) regular expressions. Exit statu
 
 | Device | What it does |
 |---|---|
-| `gps` | NMEA 0183 receiver: `$GPRMC` and `$GPGGA` for a vessel on a course, valid checksums. Answers the MediaTek rate command `$PMTK220,<ms>` with `$PMTK001,220,3` and switches rate; ignores commands with a bad checksum. A fix can be lost on a schedule (status V, quality 0, as real receivers report it) |
+| `gps` | NMEA 0183 receiver: `$GPRMC` and `$GPGGA` for a vehicle on a course, valid checksums. Answers the MediaTek rate command `$PMTK220,<ms>` with `$PMTK001,220,3` and switches rate; ignores commands with a bad checksum. A fix can be lost on a schedule (status V, quality 0, as real receivers report it) |
 | `modbus` | Modbus RTU slave: temperature, pressure and status in holding registers 0–2, a writable setpoint at 10. Functions 03 and 06; exception 01 for another function, 02 for a register outside the map; no answer to a bad CRC or another slave address, then it resynchronises, as on a real bus |
 | `modem` | Cellular modem, AT commands: `AT`, `ATE0/1`, `ATI`, `AT+CGMI`, `AT+CSQ`, `AT+CREG?`, SMS in text mode (`AT+CMGF=1`, `AT+CMGS`, the `> ` prompt, Ctrl-Z), `ATD…;`, `ERROR` for the rest. Registers `register_after` seconds after power-up; `lose_network` drops the registration on a schedule; echo per command as on real modems |
 | `echo` | A loopback wire, with an optional delay |
@@ -181,35 +181,20 @@ SMS, then the network lost for 2 s and the modem silent for 2 s.
 PASS
 ```
 
-**An existing program, unchanged** ([`labs/extra/libserialport-gps.toml`](labs/extra/libserialport-gps.toml)):
-`gps_monitor` from [libserialport-qnx](https://github.com/23092-ctrl/libserialport-qnx), which
-reads a GPS through libserialport, run against the simulated GPS at 9600 baud with faults:
-
-```
-  [  0.0 s] receiver acknowledged command 220 (status 3)
-  [  4.9 s] bad checksum, sentence dropped (1 so far)
-  [  5.2 s] bad checksum, sentence dropped (2 so far)
-  [  7.9 s] FIX LOST: position not valid
-  [ 14.8 s] GPS SILENT: no valid sentence for 1000 ms
-  20 s: 171 valid sentences (85 RMC, 4.2/s), 2 with a bad checksum
-PASS
-```
-
 **The whole suite:**
 
 ```
-$ qsl test labs/ labs/guide labs/extra --junit results.xml
+$ qsl test labs/ labs/guide --junit results.xml
 gps-replay           PASS   20.9 s
 gps                  PASS   20.9 s
 live                 PASS   20.9 s
 modbus               PASS   15.9 s
 modem                PASS   21.4 s
 thermostat           PASS    6.4 s
-three-devices        PASS   16.0 s
+three-devices        PASS   15.9 s
 scale                PASS   10.4 s
-libserialport-gps    PASS   20.9 s
 
-9/9 passed
+8/8 passed
 ```
 
 **Faults by hand, watched live** ([`labs/live.toml`](labs/live.toml)): a Modbus sensor at
@@ -248,8 +233,7 @@ on every push in GitHub Actions; the QNX labs need the SDP and run locally.
 - [`qnx/`](qnx/): the QNX programs under test (`nmea_watch.c`, `modbus_poll.c`, `at_probe.c`),
   built with `qcc` by [`qnx/build.sh`](qnx/build.sh) for x86_64 and aarch64le.
 - [`labs/`](labs/): each lab runs a program on QNX 8.0 and checks what it reports; the outputs
-  below are from QNX. `labs/extra/libserialport-gps.toml` runs a QNX binary from another
-  project (libserialport-qnx) unchanged.
+  below are from QNX. Any existing QNX program works unchanged: it only opens `/dev/serN`.
 
 ## Why it matters for QNX
 
@@ -290,7 +274,7 @@ the hardware is on the bench.
 | Path | Contents |
 |---|---|
 | `qsl/` | the tool: `cli.py`, `lab.py` (lab files), `vm.py` (QEMU and ssh), `link.py` (the loop, line speed, traces), `runner.py` (a lab run, JUnit), `decode.py` (NMEA, Modbus), `faults.py`, `devices/` |
-| `labs/` | ready-to-run labs, a recorded GPS session, an example device of your own; `labs/extra/` needs libserialport-qnx |
+| `labs/` | ready-to-run labs, a recorded GPS session, an example device of your own |
 | `qnx/` | QNX test programs in C (POSIX termios): `nmea_watch`, `modbus_poll`, `at_probe`; `build.sh` (x86_64 and aarch64le) |
 | `docs/` | [the device-writing guide](docs/write-a-device.md), how the video was made |
 | `tests/` | host tests |

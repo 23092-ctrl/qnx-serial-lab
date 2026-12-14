@@ -1,4 +1,4 @@
-# A marine GPS on /dev/ser2 that misbehaves like real hardware.
+# A vehicle GPS on /dev/ser2 that misbehaves like real hardware.
 # qsl run labs/gps.toml runs nmea_watch on QNX against it and checks what it reports.
 
 [vm]

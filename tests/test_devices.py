@@ -99,7 +99,8 @@ class Gps(unittest.TestCase):
         a = drain(d, 0.0, 0.0).decode()
         b = drain(d, 10.0, 10.0).decode()
         lon = lambda s: float(s.split(",")[5][:3]) + float(s.split(",")[5][3:]) / 60
-        self.assertAlmostEqual(lon(b) - lon(a), 1000 / (111_320 * 0.9506), places=3)
+        import math
+        self.assertAlmostEqual(lon(b) - lon(a), 1000 / (111_320 * math.cos(math.radians(43.4643))), places=3)
 
 
 class FaultTimeline(unittest.TestCase):
@@ -265,11 +266,11 @@ class Modem(unittest.TestCase):
     def test_sms_text_mode(self):
         d = make("modem", reply_ms=0, register_after=0)
         self.talk(d, b"ATE0\r", 0.0)
-        self.assertIn(b"+CMS ERROR: 302", self.talk(d, b'AT+CMGS="+22200000000"\r', 0.1))  # PDU mode
+        self.assertIn(b"+CMS ERROR: 302", self.talk(d, b'AT+CMGS="+15195550100"\r', 0.1))  # PDU mode
         self.talk(d, b"AT+CMGF=1\r", 0.2)
-        self.assertEqual(self.talk(d, b'AT+CMGS="+22200000000"\r', 0.3), b"\r\n> ")
-        self.assertEqual(self.talk(d, b"boat 7 ok\x1a", 0.4), b"\r\n+CMGS: 1\r\n\r\nOK\r\n")
-        self.assertEqual(d.events[-1][1], "SMS to +22200000000: 'boat 7 ok'")
+        self.assertEqual(self.talk(d, b'AT+CMGS="+15195550100"\r', 0.3), b"\r\n> ")
+        self.assertEqual(self.talk(d, b"unit 7 ok\x1a", 0.4), b"\r\n+CMGS: 1\r\n\r\nOK\r\n")
+        self.assertEqual(d.events[-1][1], "SMS to +15195550100: 'unit 7 ok'")
 
     def test_commands_split_across_chunks(self):
         d = make("modem", reply_ms=0)
