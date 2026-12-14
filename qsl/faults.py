@@ -41,6 +41,12 @@ class Faults:
         #: (time, description) of every fault applied, for the trace and the summary.
         self.applied = []
 
+    def add(self, fault, now):
+        """A fault injected by hand while the lab runs (qsl inject): it starts now."""
+        f = dict(fault, at=now)
+        Faults([f])  # validates
+        self.items.append(dict(f, done=False))
+
     def _active(self, kind, now):
         return next((f for f in self.items if f["kind"] == kind and f["at"] <= now < f["at"] + f["for"]), None)
 

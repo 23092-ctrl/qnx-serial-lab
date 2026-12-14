@@ -16,9 +16,18 @@ SSH_OPTS = ["-o", "LogLevel=ERROR", "-o", "StrictHostKeyChecking=no", "-o", "Use
 
 
 def state_dir(lab):
-    d = os.path.join(os.path.dirname(os.path.abspath(lab.path)), ".qsl")
+    """The VM's pid file and console log live with the image: one VM per image, whichever
+    lab file (in whichever directory) started it."""
+    d = os.path.join(lab.image, ".qsl")
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def control_path(lab):
+    """The socket `qsl inject` talks to while this lab runs."""
+    d = os.path.join(os.path.dirname(os.path.abspath(lab.path)), ".qsl")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, os.path.splitext(os.path.basename(lab.path))[0] + ".sock")
 
 
 def pidfile(lab):
@@ -95,7 +104,10 @@ def up(lab, log=print):
     if running(lab):
         log(f"VM already running (pid {running(lab)})")
     else:
-        subprocess.run(qemu_command(lab), check=True)
+        r = subprocess.run(qemu_command(lab), capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"QEMU did not start: {r.stderr.strip()} (another VM on these ports? qsl down, "
+                               f"or set tcp_base/ssh_port in [vm])")
         log(f"VM started (pid {running(lab)}), waiting for QNX…")
         wait_ssh(lab)
     start_drivers(lab)
@@ -120,8 +132,15 @@ def upload(lab, paths):
         missing = [p for p in paths if not os.path.exists(p)]
         if missing:
             raise RuntimeError(f"upload: no file {', '.join(missing)} (build it first: qnx/build.sh)")
-        r = subprocess.run(["scp", *SSH_OPTS, "-P", str(lab.ssh_port), *paths, "root@127.0.0.1:/tmp/"],
+        # Into a staging directory, then renamed over /tmp/NAME: a program still running from
+        # the previous lab keeps its old file (writing over a running executable fails).
+        ssh(lab, "mkdir -p /tmp/.qsl-upload")
+        r = subprocess.run(["scp", *SSH_OPTS, "-P", str(lab.ssh_port), *paths, "root@127.0.0.1:/tmp/.qsl-upload/"],
                            capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise RuntimeError(f"upload to QNX failed: {r.stderr.strip()}")
+        names = " ".join(quote(os.path.basename(p)) for p in paths)
+        r = ssh(lab, f"cd /tmp/.qsl-upload && for f in {names}; do mv -f \"$f\" /tmp/\"$f\" || exit 1; done")
         if r.returncode:
             raise RuntimeError(f"upload to QNX failed: {r.stderr.strip()}")
 

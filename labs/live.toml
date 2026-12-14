@@ -1,0 +1,19 @@
+# No scripted faults: inject them by hand while it runs, and watch the traffic.
+#   terminal 1: qsl run labs/live.toml
+#   terminal 2: qsl watch labs/live.toml
+#   terminal 3: qsl inject labs/live.toml ser3 silence for=2
+#               qsl inject labs/live.toml ser3 corrupt count=2
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser3]
+device = "modbus"
+baud = 9600                     # replies take as long as on a real 9600-baud line
+
+[run]
+duration = 30
+upload = ["../build/x86_64/modbus_poll"]
+qnx = "/tmp/modbus_poll /dev/ser3 20"
+expect = ["setpoint 25.0 °C: acknowledged", "requests: \\d+"]

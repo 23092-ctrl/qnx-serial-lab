@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qnx-serial-lab"
+version = "0.2.0"
+description = "Simulated serial devices for QNX 8.0 programs in QEMU: GPS, Modbus, replay, faults, PASS/FAIL"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+qsl = "qsl.cli:main"
+
+[tool.setuptools]
+packages = ["qsl", "qsl.devices"]

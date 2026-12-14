@@ -18,7 +18,8 @@
     qnx = "/tmp/modbus_poll /dev/ser3 15"     # run on QNX while the devices run
     expect = ["timeouts: 0"]                   # regexes its output must match
 
-Any key of a port other than device, faults and seed is an option of the device.
+Any key of a port other than device, faults, seed and baud is an option of the device. baud
+paces what the device sends at the speed of a real 8N1 line (10 bits per byte).
 """
 import os
 import re
@@ -58,10 +59,12 @@ class Lab:
                 raise ValueError(f"{path}: port {name}: device = \"…\" is missing")
             faults = spec.pop("faults", [])
             seed = spec.pop("seed", 0)
+            # The line speed: bytes reach QNX no faster than a real 8N1 line (0: at once).
+            baud = int(spec.pop("baud", 0))
             if kind == "replay" and "trace" in spec:
                 spec["trace"] = os.path.join(os.path.dirname(os.path.abspath(path)), os.path.expanduser(spec["trace"]))
             here = os.path.dirname(os.path.abspath(path))
-            self.ports[name] = {"kind": kind, "options": spec, "faults": faults, "seed": seed, "base_dir": here}
+            self.ports[name] = {"kind": kind, "options": spec, "faults": faults, "seed": seed, "base_dir": here, "baud": baud}
             # Fail now, not when the VM is up.
             make(kind, here, **spec)
             Faults(faults, seed)

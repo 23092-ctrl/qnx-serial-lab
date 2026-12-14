@@ -190,3 +190,50 @@ class ReplayAndLab(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DecodeAndPacing(unittest.TestCase):
+    def test_modbus_frames_reassembled_across_chunks_and_resync(self):
+        from qsl.decode import decode
+        req = frame(bytes([1, 3, 0, 0, 0, 2]))
+        rep = frame(bytes([1, 3, 4, 0, 215, 3, 245]))
+        bad = bytearray(rep)
+        bad[4] ^= 1
+        recs = [{"t": 0.0, "port": "ser3", "dir": "qnx>dev", "hex": req.hex()},
+                {"t": 0.01, "port": "ser3", "dir": "dev>qnx", "hex": rep[:3].hex()},
+                {"t": 0.02, "port": "ser3", "dir": "dev>qnx", "hex": rep[3:].hex()},
+                {"t": 0.03, "port": "ser3", "dir": "dev>qnx", "hex": (b"\x55\x66" + bytes(bad) + rep).hex()}]
+        texts = [x[3] for x in decode(recs)]
+        self.assertEqual(texts[0], "Modbus → slave 1: read 2 register(s) from 0")
+        self.assertEqual(texts[1], "Modbus ← slave 1: registers [215, 1013]")
+        self.assertIn("BAD CRC", texts[2])
+        self.assertEqual(texts[-1], "Modbus ← slave 1: registers [215, 1013]")
+
+    def test_nmea_checksum_checked_on_bytes(self):
+        from qsl.decode import decode
+        good = sentence("GPGGA,1,2")
+        bad = bytearray(good)
+        bad[3] ^= 0x80  # a flipped high bit: not ASCII any more
+        recs = [{"t": 0.0, "port": "ser2", "dir": "dev>qnx", "hex": (good + bytes(bad)).hex()}]
+        texts = [x[3] for x in decode(recs)]
+        self.assertNotIn("BAD", texts[0])
+        self.assertIn("BAD CHECKSUM", texts[1])
+        self.assertRegex(texts[1], r"computed [0-9A-F]{2}\)")
+
+    def test_baud_pacing(self):
+        from qsl.link import Port
+        p = Port("ser2", 0, {"kind": "echo", "options": {}, "faults": [], "seed": 0, "baud": 9600})
+        p.txq = b"x" * 960  # one second of a 9600-baud 8N1 line
+        sent, t = 0, 0.0
+        while t < 0.5:
+            t += 0.005
+            sent += len(p.ready(t))
+        self.assertTrue(470 <= sent <= 490, sent)
+
+    def test_injected_fault_starts_now(self):
+        f = Faults([])
+        f.add({"kind": "silence", "for": 1}, 10.0)
+        self.assertEqual(f.outgoing(b"x", 9.0), b"x")
+        self.assertEqual(f.outgoing(b"x", 10.5), b"")
+        with self.assertRaises(ValueError):
+            f.add({"kind": "silence"}, 0.0)

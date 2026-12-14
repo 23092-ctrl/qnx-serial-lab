@@ -22,6 +22,23 @@ class Port:
         self.faults = Faults(spec["faults"], spec["seed"])
         self.sock = None
         self.bytes_in = self.bytes_out = 0
+        # Line speed: 10 bits per byte (8N1); credit in bytes, refilled with time.
+        self.rate = spec.get("baud", 0) / 10
+        self.txq = b""
+        self.credit = 0.0
+        self.last = 0.0
+
+    def ready(self, now):
+        """What may be sent now at the port's line speed."""
+        if not self.rate:
+            out, self.txq = self.txq, b""
+            return out
+        self.credit = min(self.credit + (now - self.last) * self.rate, max(self.rate * 0.02, 16))
+        self.last = now
+        n = int(self.credit)
+        out, self.txq = self.txq[:n], self.txq[n:]
+        self.credit -= len(out)
+        return out
 
     def connect(self, timeout=10.0):
         end = time.monotonic() + timeout
@@ -36,8 +53,12 @@ class Port:
                 time.sleep(0.2)
 
 
-def run(lab, duration, trace_path, on_event=None, stop=None):
-    """Runs the devices for `duration` seconds (or until stop() is true). Returns the ports."""
+def run(lab, duration, trace_path, on_event=None, stop=None, control=None):
+    """Runs the devices for `duration` seconds (or until stop() is true). Returns the ports.
+
+    `control` is a list that another thread may append commands to while the lab runs:
+    ("inject", port, {"kind": "silence", "for": 2}) applies a fault from now on.
+    """
     ports = [Port(n, lab.tcp_port(n), spec) for n, spec in lab.ports.items()]
     for p in ports:
         p.connect()
@@ -49,6 +70,7 @@ def run(lab, duration, trace_path, on_event=None, stop=None):
             if note:
                 r["note"] = note
             trace.write(json.dumps(r) + "\n")
+            trace.flush()  # qsl watch follows the trace while the lab runs
 
         seen = {p.name: 0 for p in ports}
         while True:
@@ -57,6 +79,18 @@ def run(lab, duration, trace_path, on_event=None, stop=None):
                 break
             readable, _, _ = select.select(list(by_sock), [], [], 0.005)
             now = time.monotonic() - t0
+            while control:
+                cmd, name, fault = control.pop(0)
+                port = next((p for p in ports if p.name == name), None)
+                if cmd == "inject" and port:
+                    try:
+                        port.faults.add(fault, now)
+                        log(port, now, "fault", b"", f"injected by hand: {fault}")
+                        if on_event:
+                            on_event(name, now, f"fault injected by hand: {fault}")
+                    except ValueError as e:
+                        if on_event:
+                            on_event(name, now, f"inject refused: {e}")
             for s in readable:
                 p = by_sock[s]
                 try:
@@ -71,7 +105,8 @@ def run(lab, duration, trace_path, on_event=None, stop=None):
                 if not deaf:
                     p.device.receive(data, now)
             for p in ports:
-                out = p.faults.outgoing(p.device.poll(now), now)
+                p.txq += p.faults.outgoing(p.device.poll(now), now)
+                out = p.ready(now)
                 for t, what in p.faults.applied[seen[p.name]:]:
                     log(p, t, "fault", b"", what)
                     if on_event:
