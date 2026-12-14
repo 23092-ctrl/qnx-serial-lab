@@ -25,6 +25,16 @@ The device is on a bench (or a boat), faults are hard to reproduce, and CI has n
 With qnx-serial-lab the device is a file, the fault happens at second 8 every time, and the
 QNX program sees a real 16550 UART through the real QNX driver: nothing in the program changes.
 
+## Build and run: what was tested
+
+| | |
+|---|---|
+| QNX version | QNX SDP 8.0 (QNX Everywhere license), target OS QNX 8.0.0 |
+| Target | x86_64 in QEMU with KVM, image made by `mkqnximage --type=qemu` (the lab's VM); the QNX test programs also cross-build for aarch64le |
+| Toolchain | `qcc` from QNX SDP 8.0 (GCC 12.2, `-Vgcc_ntox86_64`, `-Vgcc_ntoaarch64le`) for `qnx/*.c` via [`qnx/build.sh`](qnx/build.sh); the host tool is Python 3.11+ |
+| QNX pieces used | `devc-ser8250` (the QNX 16550 serial driver: the image's instance for ser2, a second one started by qsl for ser3/ser4), POSIX termios on `/dev/serN`, `mkqnximage`, ssh to the target |
+| Host | Arch Linux, QEMU with KVM |
+
 ## Quick start
 
 Needs: a Linux host with `qemu-system-x86_64`, Python 3.11+ (standard library only), and
@@ -229,6 +239,26 @@ values (CRC-16/MODBUS of "123456789" is 0x4B37, the NMEA checksum of `PMTK220,20
 Modbus exceptions and resynchronisation, the modem's AT commands, echo and SMS, the fault timeline, the trace decoder, line-speed
 pacing, injected faults, replay timing and the lab file errors. They run
 on every push in GitHub Actions; the QNX labs need the SDP and run locally.
+
+## The QNX connection, file by file
+
+- [`qsl/vm.py`](qsl/vm.py), `qemu_command()` and `start_drivers()`: boots the QNX 8.0 image with
+  three 16550 UARTs and starts `devc-ser8250 -u3 3e8,5 -u4 2e8,7` on QNX for the two that the
+  image's driver does not probe; `upload()` copies QNX binaries to the target.
+- [`qnx/`](qnx/): the QNX programs under test (`nmea_watch.c`, `modbus_poll.c`, `at_probe.c`),
+  built with `qcc` by [`qnx/build.sh`](qnx/build.sh) for x86_64 and aarch64le.
+- [`labs/`](labs/): each lab runs a program on QNX 8.0 and checks what it reports; the outputs
+  below are from QNX. `labs/extra/libserialport-gps.toml` runs a QNX binary from another
+  project (libserialport-qnx) unchanged.
+
+## Why it matters for QNX
+
+QNX runs the machines that talk serial: marine navigation, industrial controllers, medical
+devices, vehicle telematics. In those systems a GPS that goes silent or a Modbus reply with a
+flipped bit is not an edge case; it is the fault the safety analysis is written for, and the
+code that handles it has to be tested as carefully as the rest. qnx-serial-lab lets that code
+be tested on a laptop and in CI, with the real QNX driver and the faults on cue, long before
+the hardware is on the bench.
 
 ## How it works
 

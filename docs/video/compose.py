@@ -126,6 +126,29 @@ def split(name, left, right, title, duration, max_lines=27, window=None):
     return out
 
 
+def clip(name, src, start, end, speed, title, duration):
+    """A real screen recording (src), trimmed and sped up, under a caption bar."""
+    d = f"{V}/frames/{name}_src"
+    os.makedirs(d, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-to", str(end), "-i", src,
+                    "-vf", f"setpts=PTS/{speed},fps=30", f"{d}/%04d.png"], check=True)
+    frames = sorted(os.listdir(d))
+    states = []
+    for k, fn in enumerate(frames):
+        img = Image.new("RGB", (W, H), BG)
+        dr = ImageDraw.Draw(img)
+        caption(dr, title, f"unedited screen recording, {speed:g}× speed")
+        rec = Image.open(f"{d}/{fn}").convert("RGB")
+        w = W - 80
+        rec = rec.resize((w, round(rec.height * w / rec.width)), Image.LANCZOS)
+        img.paste(rec, (40, 120))
+        out = frame_path(name, k)
+        img.save(out)
+        states.append([out, 1 / 30])
+    states[-1][1] += max(duration - len(frames) / 30, 0)  # hold the end
+    return [tuple(x) for x in states]
+
+
 def card(name, lines, duration):
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
@@ -222,16 +245,16 @@ scenes = [
                                        ("Its faults are rare", "a flipped bit, an unplugged cable, a silent sensor: hard to reproduce on demand"),
                                        ("CI has no serial port", "so the error handling of serial code is the least tested part")], D["02"]),
     diagram("diagram", D["03"]),
-    labfile("lab", f"{REPO}/labs/gps.toml", D["04"]),
-    terminal("gps", "gps", "qsl run: a GPS with faults, read on QNX by nmea_watch", "real run", D["05"],
+    clip("rec", f"{V}/live_raw.mp4", 1.0, 18.3, 1.35, "qsl demo, live on QNX 8.0", D["04"]),
+    labfile("lab", f"{REPO}/labs/gps.toml", D["05"]),
+    terminal("gps", "gps", "qsl run: a GPS with faults, read on QNX by nmea_watch", "real run", D["06"],
              keep=lambda l: not l.startswith("    [") or "rate" in l),
-    terminal("show", "show2", "qsl show: the trace, decoded", "real output", D["06"], max_lines=30, size=20),
-    split("live", "live_inject", "live_watch", "qsl inject (left) and qsl watch (right), while the program runs", D["07"], window=(8.0, 20.5)),
-    terminal("libsp", "libsp", "Existing code, unchanged: gps_monitor from libserialport-qnx", "real run", D["08"],
+    terminal("show", "show2", "qsl show: the trace, decoded", "real output", D["07"], max_lines=30, size=20),
+    split("live", "live_inject", "live_watch", "qsl inject (left) and qsl watch (right), while the program runs", D["08"], window=(8.0, 20.5)),
+    terminal("libsp", "libsp", "Existing code, unchanged: gps_monitor from libserialport-qnx", "real run", D["09"],
              keep=lambda l: "kn  course" not in l and not l.startswith("    [")),
-    terminal("modem", "modem", "A cellular modem (AT commands), driven on QNX by at_probe", "real run", D["09"],
+    terminal("modem", "modem", "A cellular modem (AT commands), driven on QNX by at_probe", "real run", D["10"],
              keep=lambda l: not l.startswith("  expect")),
-    terminal("thermo", "thermostat", "Your own device: a 52-line Python class", "real run", D["10"]),
     terminal("suite", "suite", "qsl test: every lab as a test suite, JUnit for CI", "real run", D["11"]),
     bullets("hood", "Under the hood", [("3 × 16550 UARTs in QEMU", "ser2 = COM2; ser3, ser4 = isa-serial on IRQ 5 and 7, a second devc-ser8250"),
                                         ("One select() loop on the host", "device, faults, line speed (baud), QNX; every byte to a JSON-lines trace"),

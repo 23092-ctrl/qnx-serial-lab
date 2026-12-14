@@ -1,13 +1,13 @@
 01|q n x serial lab. Test your QNX eight serial code without the hardware.
 02|Code that talks to GPS receivers, sensors and controllers is hard to test. The device sits on a bench, its faults are rare and hard to reproduce, and continuous integration has no serial port.
 03|One command boots QNX eight in QEMU with three serial ports. At the other end of each one, on the host, sits a simulated device: a GPS, a Modbus sensor, a loopback wire, a recorded session, or a device you write yourself.
-04|A lab file says which device sits on which port, which faults happen and when, and which QNX program to run, and what it must report.
-05|Here, a marine GPS. At six seconds, two sentences get a flipped bit. At fourteen, the cable is unplugged. On QNX, n m e a watch catches every fault: the bad checksums, the lost fix, the silent receiver. Pass.
-06|Every byte is recorded. q s l show decodes the trace: each NMEA sentence with its checksum checked, each Modbus frame field by field, and the faults right where they happened.
-07|Faults can also be injected by hand while the program runs. On the left, a silence, two corrupted replies, then noise. On the right, q s l watch shows the traffic live, and the damaged frames as they pass.
-08|Existing code runs unchanged. This is g p s monitor, from our port of lib serial port to QNX, reading the simulated GPS at nine thousand six hundred baud. Every fault is reported. Pass.
-09|A cellular modem speaks AT commands. On QNX, a telemetry program waits for the network, sends an SMS, then notices when the network drops and when the modem stops answering.
-10|A device of your own is a small Python class. This thermostat speaks a text protocol, driven here from the QNX shell.
-11|And q s l test runs every lab as a test suite, with a JUnit report for continuous integration. Nine labs, nine passes. To try it, one command: q s l demo. And a guide shows how to write your own device in ten minutes.
+04|Here it is live, an unedited screen recording: q s l demo puts a GPS with faults on a QNX serial port, reads it on QNX with cat and grep, then decodes the trace. Pass.
+05|A lab file says which device sits on which port, which faults happen and when, and which QNX program to run, and what it must report.
+06|Here, a marine GPS. At six seconds, two sentences get a flipped bit. At fourteen, the cable is unplugged. On QNX, n m e a watch catches every fault: the bad checksums, the lost fix, the silent receiver. Pass.
+07|Every byte is recorded. q s l show decodes the trace: each NMEA sentence with its checksum checked, each Modbus frame field by field, and the faults right where they happened.
+08|Faults can also be injected by hand while the program runs. On the left, a silence, two corrupted replies, then noise. On the right, q s l watch shows the traffic live, and the damaged frames as they pass.
+09|Existing code runs unchanged. This is g p s monitor, from our port of lib serial port to QNX, reading the simulated GPS at nine thousand six hundred baud. Every fault is reported. Pass.
+10|A cellular modem speaks AT commands. On QNX, a telemetry program waits for the network, sends an SMS, then notices when the network drops and when the modem stops answering.
+11|And q s l test runs every lab as a test suite, with a JUnit report for continuous integration. Nine labs, nine passes. A device of your own is a small Python class, and a guide shows how to write one in ten minutes.
 12|Under the hood: three sixteen five fifty UARTs in QEMU, a second d e v c ser eight two five oh for the extra ports, one select loop on the host, line speed paced like a real wire. Twenty seven host tests run on every push. Install it with pip.
 13|q n x serial lab. Your serial code, tested on QNX, before the hardware arrives.
