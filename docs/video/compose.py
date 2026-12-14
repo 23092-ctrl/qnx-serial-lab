@@ -12,7 +12,7 @@ REPO = os.path.expanduser("~/projects/qnx-serial-lab")
 W, H = 1920, 1080
 BG, FG, DIM, GREEN, RED, YEL, BLUE, CYAN = (13, 17, 23), (230, 237, 243), (125, 133, 144), (63, 185, 80), (248, 81, 73), (210, 153, 34), (88, 166, 255), (57, 197, 207)
 SANS = "/usr/share/fonts/noto/NotoSans-{}.ttf"
-MONO = "/usr/share/fonts/noto/NotoSansMono-{}.ttf"
+MONO = "/usr/share/fonts/TTF/JetBrainsMono-{}.ttf"  # has ✗ and arrows
 
 
 def f(path, w, s):
@@ -39,8 +39,10 @@ def colour(line):
         return GREEN
     if l.startswith("FAIL") or "MISSING" in l:
         return RED
-    if "fault" in l:
+    if "fault" in l.lower():
         return YEL
+    if "✗" in l:
+        return RED
     if "expect" in l and l.endswith("ok"):
         return GREEN
     if any(w in l for w in ("bad checksum", "SILENT", "FIX LOST", "no answer", "bad or short", "bad CRC")):
@@ -50,7 +52,7 @@ def colour(line):
     return FG
 
 
-def terminal(name, capture, title, sub, duration, keep=None, max_lines=27):
+def terminal(name, capture, title, sub, duration, keep=None, max_lines=27, size=27):
     """States of a terminal replaying `capture` within `duration` s: [(png, seconds)]."""
     data = json.load(open(f"{V}/{capture}.json"))
     lines = [(t, l.replace(os.path.expanduser("~"), "~")) for t, l in data["lines"]]
@@ -67,7 +69,10 @@ def terminal(name, capture, title, sub, duration, keep=None, max_lines=27):
     t_last = max(lines[-1][0], 0.001)
     scale = min(1.0, duration * 0.6 / t_last)
     states, shown = [], []
-    font = f(MONO, "Regular", 27)
+    font = f(MONO, "Regular", size)
+    cols = int((W - 100) / font.getlength("M"))
+    pitch = round(size * 1.26)
+    max_lines = min(max_lines, (H - 170) // pitch)
     times = []
     for k, (t, l) in enumerate(lines):
         shown.append(l)
@@ -76,14 +81,49 @@ def terminal(name, capture, title, sub, duration, keep=None, max_lines=27):
         caption(d, title, sub)
         y = 130
         for s in shown[-max_lines:]:
-            d.text((56, y), s[:118], font=font, fill=colour(s))
-            y += 34
+            d.text((56, y), s[:cols], font=font, fill=colour(s))
+            y += pitch
         p = frame_path(name, k)
         img.save(p)
         times.append((p, t * scale))
     for (p, t), nxt in zip(times, times[1:] + [(None, duration)]):
         states.append((p, max(nxt[1] - t, 0.04)))
     return states
+
+
+def split(name, left, right, title, duration, max_lines=27, window=None):
+    """Two captures side by side on one timeline. `window` = (start, end) s of real time shown
+    (the lines before start are on screen already), at real speed if it fits."""
+    caps = []
+    for cap in (left, right):
+        data = json.load(open(f"{V}/{cap}.json"))
+        caps.append([(t, l.replace(os.path.expanduser("~"), "~")) for t, l in data["lines"]])
+    w0, w1 = window or (0.0, max(c[-1][0] for c in caps))
+    caps = [[(max(t - w0, 0.0), l) for t, l in c if t <= w1] for c in caps]
+    t_end = w1 - w0
+    scale = min(1.0, duration * 0.9 / t_end)
+    events = sorted({round(t, 3) for c in caps for t, _ in c})
+    font = f(MONO, "Regular", 19)
+    states = []
+    for k, te in enumerate(events):
+        img = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(img)
+        caption(d, title, "real run, two terminals")
+        d.line((W * 0.36, 110, W * 0.36, H - 60), fill=(48, 54, 61), width=2)
+        cw = font.getlength("M")
+        for c, x0, width in ((caps[0], 40, int((W * 0.36 - 60) / cw)), (caps[1], int(W * 0.36) + 24, int((W * 0.64 - 50) / cw))):
+            shown = [l for t, l in c if t <= te][-max_lines:]
+            y = 130
+            for s_ in shown:
+                d.text((x0, y), s_[:width], font=font, fill=colour(s_))
+                y += 30
+        p = frame_path(name, k)
+        img.save(p)
+        states.append((p, te * scale))
+    out = []
+    for (p, t), nxt in zip(states, states[1:] + [(None, duration)]):
+        out.append((p, max(nxt[1] - t, 0.04)))
+    return out
 
 
 def card(name, lines, duration):
@@ -176,24 +216,24 @@ W1 = (240, 246, 252)
 not_trace = lambda l: not l.startswith("running ") or True
 scenes = [
     card("title", [("qnx-serial-lab", f(SANS, "Bold", 120), 170, W1),
-                   ("Serial devices for QNX 8.0 programs, without the hardware", f(SANS, "Regular", 46), 80, (190, 200, 210)),
+                   ("Test your QNX 8.0 serial code without the hardware", f(SANS, "Regular", 46), 80, (190, 200, 210)),
                    ("QNX Global Hackathon 2026 · Developer Tooling & Host Tools", f(SANS, "Regular", 32), 70, GREEN)], D["01"]),
     bullets("problem", "The problem", [("The device is on a bench", "GPS receivers, sensors, motor controllers, PLCs: not on your desk, not in CI"),
                                        ("Its faults are rare", "a flipped bit, an unplugged cable, a silent sensor: hard to reproduce on demand"),
                                        ("CI has no serial port", "so the error handling of serial code is the least tested part")], D["02"]),
     diagram("diagram", D["03"]),
     labfile("lab", f"{REPO}/labs/gps.toml", D["04"]),
-    terminal("up", "up", "qsl up: boot QNX 8.0 with three serial ports", "real run", D["05"]),
-    terminal("gps", "gps", "A GPS, with faults, read on QNX by nmea_watch", "real run", D["06"],
+    terminal("gps", "gps", "qsl run: a GPS with faults, read on QNX by nmea_watch", "real run", D["05"],
              keep=lambda l: not l.startswith("    [") or "rate" in l),
-    terminal("modbus", "modbus", "A Modbus RTU sensor, polled on QNX by modbus_poll", "real run", D["07"]),
-    terminal("three", "three-devices", "Three devices at once, two QNX programs at once", "real run", D["08"]),
-    terminal("replay", "gps-replay", "Replay: the recorded session, byte for byte", "real run", D["09"],
-             keep=lambda l: not l.startswith("    [")),
-    terminal("thermo", "thermostat", "Your own device: a 52-line Python class", "real run", D["10"]),
+    terminal("show", "show2", "qsl show: the trace, decoded", "real output", D["06"], max_lines=30, size=20),
+    split("live", "live_inject", "live_watch", "qsl inject (left) and qsl watch (right), while the program runs", D["07"], window=(8.0, 20.5)),
+    terminal("libsp", "libsp", "Existing code, unchanged: gps_monitor from libserialport-qnx", "real run", D["08"],
+             keep=lambda l: "kn  course" not in l and not l.startswith("    [")),
+    terminal("thermo", "thermostat", "Your own device: a 52-line Python class", "real run", D["09"]),
+    terminal("suite", "suite", "qsl test: every lab as a test suite, JUnit for CI", "real run", D["10"]),
     bullets("hood", "Under the hood", [("3 × 16550 UARTs in QEMU", "ser2 = COM2; ser3, ser4 = isa-serial on IRQ 5 and 7, a second devc-ser8250"),
-                                        ("One select() loop on the host", "device, then faults, then QNX; every byte to a JSON-lines trace"),
-                                        ("19 host tests in CI", "CRC-16/MODBUS, NMEA checksums, exceptions, fault timeline, replay sync")], D["11"]),
+                                        ("One select() loop on the host", "device, faults, line speed (baud), QNX; every byte to a JSON-lines trace"),
+                                        ("23 host tests in CI · pip install", "CRC-16/MODBUS, NMEA checksums, decoder, pacing, faults, replay")], D["11"]),
     card("end", [("qnx-serial-lab", f(SANS, "Bold", 110), 160, W1),
                  ("Your serial code, tested on QNX, before the hardware arrives.", f(SANS, "Regular", 44), 80, (190, 200, 210)),
                  ("github.com/23092-ctrl/qnx-serial-lab · MIT", f(SANS, "Regular", 34), 70, GREEN)], D["12"]),

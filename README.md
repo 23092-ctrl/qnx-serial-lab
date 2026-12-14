@@ -37,13 +37,25 @@ mkdir -p ~/qnx-vm && (cd ~/qnx-vm && mkqnximage --type=qemu --arch=x86_64 --ip=d
     --ssh-ident=$HOME/.ssh/id_ed25519.pub)
 source ~/qnx800/qnxsdp-env.sh && qnx/build.sh          # in bash
 
-./qsl.sh up labs/gps.toml       # boot QNX with /dev/ser2, ser3, ser4 wired to the host
-./qsl.sh run labs/gps.toml      # devices + faults + the QNX test, PASS or FAIL
-./qsl.sh down labs/gps.toml
+pip install .                    # gives the qsl command (or run ./qsl.sh from the checkout)
+qsl up labs/gps.toml             # boot QNX with /dev/ser2, ser3, ser4 wired to the host
+qsl run labs/gps.toml            # devices + faults + the QNX test, PASS or FAIL
+qsl test labs/ --junit out.xml   # every lab as a test suite
+qsl down labs/gps.toml
 ```
 
-`qsl devices` lists the devices and their options; `qsl check LAB` reads a lab file and reports
-mistakes without starting anything.
+## Commands
+
+| Command | What it does |
+|---|---|
+| `qsl up LAB` / `qsl down LAB` | boot or stop the QNX VM with its three serial ports (one VM per image, shared by every lab) |
+| `qsl run LAB` | run the lab's devices and its QNX program, record a trace, check the output: PASS or FAIL |
+| `qsl test DIR…` | run every lab that has a QNX check, as a test suite: a PASS/FAIL table, `--junit FILE` for CI |
+| `qsl show TRACE` | decode a trace: NMEA sentences with their checksum checked, Modbus frames field by field, the faults where they happened (`--faults-only`, `--port`) |
+| `qsl watch LAB` | follow a running lab's traffic, decoded, live |
+| `qsl inject LAB PORT KIND k=v` | inject a fault by hand while a lab runs: `qsl inject labs/live.toml ser3 silence for=2` |
+| `qsl check LAB` | read a lab file and report mistakes, without a VM |
+| `qsl devices` | the devices, their options, the faults |
 
 ## A lab file
 
@@ -138,9 +150,61 @@ played back to `nmea_watch`: the same lines and counts. PASS.
 **Your own device** ([`labs/thermostat.toml`](labs/thermostat.toml)): a thermostat with an
 ASCII protocol, driven from the QNX shell (`TEMP?`, `SET 24.0`, six seconds later `TEMP 24.0`). PASS.
 
-19 host tests (`python3 -m unittest discover -s tests -t .`) check the devices against known
+**An existing program, unchanged** ([`labs/extra/libserialport-gps.toml`](labs/extra/libserialport-gps.toml)):
+`gps_monitor` from [libserialport-qnx](https://github.com/23092-ctrl/libserialport-qnx), which
+reads a GPS through libserialport, run against the simulated GPS at 9600 baud with faults:
+
+```
+  [  0.0 s] receiver acknowledged command 220 (status 3)
+  [  4.9 s] bad checksum, sentence dropped (1 so far)
+  [  5.2 s] bad checksum, sentence dropped (2 so far)
+  [  7.9 s] FIX LOST: position not valid
+  [ 14.8 s] GPS SILENT: no valid sentence for 1000 ms
+  20 s: 171 valid sentences (85 RMC, 4.2/s), 2 with a bad checksum
+PASS
+```
+
+**The whole suite:**
+
+```
+$ qsl test labs/ --junit results.xml
+gps-replay           PASS   20.9 s
+gps                  PASS   20.9 s
+live                 PASS   20.9 s
+modbus               PASS   15.9 s
+thermostat           PASS    6.4 s
+three-devices        PASS   16.0 s
+
+6/6 passed
+JUnit XML: results.xml
+```
+
+**Faults by hand, watched live** ([`labs/live.toml`](labs/live.toml)): a Modbus sensor at
+9600 baud with no scripted faults; `qsl inject` from another terminal, `qsl watch` in a third:
+
+```
+$ qsl inject labs/live.toml ser3 corrupt count=2
+ser3: corrupt count=2 injected
+
+$ qsl watch labs/live.toml
+  13.501  ser3    FAULT    injected by hand: {'kind': 'corrupt', 'count': 2}
+  13.465  ser3  QNX → dev  Modbus → slave 1: read 3 register(s) from 0
+  13.511  ser3    FAULT    corrupt: bit flipped in byte 6 of 11
+  13.511  ser3  dev → QNX  Modbus 01 03 06 00 e6 03 b6 00 00 c8 d5   ✗ BAD CRC / garbled (11 bytes)
+  13.666  ser3  QNX → dev  Modbus → slave 1: read 3 register(s) from 0
+  13.713  ser3    FAULT    corrupt: bit flipped in byte 0 of 11
+  13.713  ser3  dev → QNX  Modbus 11 03 06 00 e6 03 f6 00 00 c8 d5   ✗ BAD CRC / garbled (11 bytes)
+  13.867  ser3  QNX → dev  Modbus → slave 1: read 3 register(s) from 0
+  13.913  ser3  dev → QNX  Modbus ← slave 1: registers [230, 1014, 0]
+```
+
+and modbus_poll on QNX counted the same: `timeouts: 5, bad crc: 3` (a 2 s silence, the two
+flipped bits, then 8 bytes of noise).
+
+23 host tests (`python3 -m unittest discover -s tests -t .`) check the devices against known
 values (CRC-16/MODBUS of "123456789" is 0x4B37, the NMEA checksum of `PMTK220,200` is 2C), the
-Modbus exceptions and resynchronisation, the fault timeline and the lab file errors. They run
+Modbus exceptions and resynchronisation, the fault timeline, the trace decoder, line-speed
+pacing, injected faults, replay timing and the lab file errors. They run
 on every push in GitHub Actions; the QNX labs need the SDP and run locally.
 
 ## How it works
@@ -159,6 +223,7 @@ on every push in GitHub Actions; the QNX labs need the SDP and run locally.
 
 ## Limits
 
+- Tested on one host (Arch Linux, QEMU with KVM) with the QNX 8.0 image `mkqnximage` makes.
 - QEMU x86_64 only: the QNX test programs also cross-build for aarch64le, but the lab boots the
   x86_64 image. Three device ports (ser2–ser4), at most.
 - The emulated UART does not reproduce electrical timing: baud-rate mismatches, framing errors
@@ -171,8 +236,8 @@ on every push in GitHub Actions; the QNX labs need the SDP and run locally.
 
 | Path | Contents |
 |---|---|
-| `qsl/` | the tool: `cli.py`, `lab.py` (lab files), `vm.py` (QEMU and ssh), `link.py` (the loop and traces), `faults.py`, `devices/` |
-| `labs/` | ready-to-run labs, a recorded GPS session, an example device of your own |
+| `qsl/` | the tool: `cli.py`, `lab.py` (lab files), `vm.py` (QEMU and ssh), `link.py` (the loop, line speed, traces), `runner.py` (a lab run, JUnit), `decode.py` (NMEA, Modbus), `faults.py`, `devices/` |
+| `labs/` | ready-to-run labs, a recorded GPS session, an example device of your own; `labs/extra/` needs libserialport-qnx |
 | `qnx/` | QNX test programs in C (POSIX termios), `build.sh` (x86_64 and aarch64le) |
 | `tests/` | host tests |
 
