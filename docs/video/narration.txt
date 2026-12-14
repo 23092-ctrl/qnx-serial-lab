@@ -1,0 +1,12 @@
+01|q n x serial lab. Serial devices for QNX eight programs, without the hardware.
+02|Code that talks to GPS receivers, sensors and controllers is hard to test. The device sits on a bench, its faults are rare and hard to reproduce, and continuous integration has no serial port.
+03|One command boots QNX eight in QEMU with three serial ports. At the other end of each one, on the host, sits a simulated device: a GPS, a Modbus sensor, a loopback wire, a recorded session, or a device you write yourself.
+04|A lab file says which device sits on which port, which faults happen and when, and which QNX program to run, and what it must report.
+05|q s l up boots the VM and starts the QNX serial driver for the extra ports.
+06|Here, a marine GPS. At six seconds, two sentences get a flipped bit. At fourteen, the cable is unplugged. On QNX, n m e a watch catches every fault: the bad checksums, the lost fix, the silent receiver. Pass.
+07|A Modbus temperature sensor, polled every two hundred milliseconds. It is unplugged, then its replies are corrupted, then noise hits the line. The QNX program counts every fault.
+08|Three devices at once, with two QNX programs running side by side, each device with its own faults.
+09|Every byte is recorded. A session can be replayed byte for byte, as a regression test, and the program reports exactly the same.
+10|A device of your own is a small Python class. This thermostat speaks a text protocol, driven here from the QNX shell.
+11|Under the hood: three sixteen five fifty UARTs in QEMU, a second d e v c ser eight two five oh for the extra ports, and one select loop on the host. Nineteen host tests run in continuous integration.
+12|q n x serial lab. Your serial code, tested on QNX, before the hardware arrives.
