@@ -10,9 +10,10 @@ from .base import Device
 from .echo import Echo
 from .gps import Gps
 from .modbus import Modbus
+from .modem import Modem
 from .replay import Replay
 
-DEVICES = {d.kind: d for d in (Echo, Gps, Modbus, Replay)}
+DEVICES = {d.kind: d for d in (Echo, Gps, Modbus, Modem, Replay)}
 
 
 def load(spec, base_dir="."):

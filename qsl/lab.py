@@ -73,8 +73,9 @@ class Lab:
         run = raw.get("run", {})
         self.duration = float(run.get("duration", 30))
         self.qnx = run.get("qnx", "")
-        self.expect = [re.compile(e) for e in run.get("expect", [])]
-        self.reject = [re.compile(e) for e in run.get("reject", [])]
+        # Multi-line: ^ and $ match at each line of the program's output.
+        self.expect = [re.compile(e, re.M) for e in run.get("expect", [])]
+        self.reject = [re.compile(e, re.M) for e in run.get("reject", [])]
         here = os.path.dirname(os.path.abspath(path))
         self.upload = [os.path.join(here, os.path.expanduser(u)) for u in run.get("upload", [])]
 

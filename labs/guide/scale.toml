@@ -1,0 +1,30 @@
+# The guide's lab (docs/write-a-device.md): the scale on /dev/ser4, read with QNX's shell tools.
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser4]
+device = "scale.py:Scale"
+baud = 9600
+load = [[3, 12.5]]
+faults = [ { at = 8, kind = "corrupt", count = 1 } ]
+
+[run]
+duration = 20
+qnx = """
+stty raw -echo < /dev/ser4
+cat /dev/ser4 > /tmp/scale.txt &
+sleep 6
+echo Z > /dev/ser4
+sleep 4
+kill $!
+echo "readings: $(grep -c kg /tmp/scale.txt)"
+echo "unstable: $(grep -c '^US' /tmp/scale.txt)"
+echo "12.5 kg stable: $(grep -c 'ST,GS,+0012.500kg' /tmp/scale.txt)"
+echo "reads 0.000 kg: $(grep -c 'ST,GS,+0000.000kg' /tmp/scale.txt)"
+"""
+# 5 readings a second: 1 s settling = 5 unstable; stable at 12.5 kg from 4 s to the zero at
+# ~6.2 s = ~11; 0.000 kg before the load (0-3 s, ~15) and after the zero (~4 s, ~20), minus the
+# reading with a flipped bit.
+expect = ["^unstable: 5$", "^12.5 kg stable: 1[0-2]$", "^reads 0.000 kg: 3[0-9]$"]

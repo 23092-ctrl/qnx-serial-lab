@@ -1,5 +1,6 @@
 """qsl: simulated serial devices for QNX 8.0 programs in QEMU.
 
+    qsl demo                   see it work in one command (needs only the QNX image)
     qsl up LAB.toml            boot the QNX VM with the lab's serial ports
     qsl run LAB.toml           run the devices (and the lab's QNX test), record a trace
     qsl test labs/ [--junit F] run every lab with a QNX test: PASS/FAIL table, JUnit XML
@@ -183,6 +184,58 @@ def cmd_watch(a):
                 print(decode.fmt(*x), flush=True)
 
 
+DEMO = """# Written by `qsl demo`: a GPS with faults on /dev/ser2, read with QNX's own shell tools.
+[vm]
+image = "{image}"
+ssh_port = {ssh_port}
+
+[ports.ser2]
+device = "gps"
+baud = 9600
+fix_lost = [[6, 8]]
+seed = 1
+faults = [
+  {{ at = 4,  kind = "corrupt", count = 2 }},
+  {{ at = 10, kind = "silence", for = 2 }},
+]
+
+[run]
+duration = 25
+qnx = \"\"\"
+stty raw -echo < /dev/ser2
+cat /dev/ser2 > /tmp/qsl-demo.txt &
+sleep 14
+kill $!
+echo "sentences read on QNX: $(grep -c GPRMC /tmp/qsl-demo.txt)"
+echo "fix lost (status V): $(grep -c ',V,' /tmp/qsl-demo.txt)"
+\"\"\"
+expect = ["sentences read on QNX: 1[0-9]", "fix lost .status V.: [12]"]
+"""
+
+
+def cmd_demo(a):
+    """One command to see it work: a GPS with faults, read on QNX, the trace decoded."""
+    image = os.path.expanduser(a.image)
+    os.makedirs(os.path.join(image, ".qsl"), exist_ok=True)
+    path = os.path.join(image, ".qsl", "demo.toml")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(DEMO.format(image=image, ssh_port=a.ssh_port))
+    lab = Lab(path)
+    print("qsl demo: a GPS on /dev/ser2 with 2 corrupted sentences at 4 s, its fix lost at 6 s,\n"
+          "and its cable unplugged at 10 s; read on QNX with cat and grep.\n", flush=True)
+    events = lambda port, t, what: print(f"  [{t:6.2f} s] {port}: {what}", flush=True)
+    res = runner.run_lab(lab, on_event=events)
+    print("\nOn QNX:")
+    print("  " + res.output.rstrip().replace("\n", "\n  "))
+    print(f"\nThe trace, decoded (qsl show {res.trace} --faults-only):")
+    for x in decode.decode(decode.load(res.trace)):
+        if x[2] == "fault" or "✗" in x[3]:
+            print(decode.fmt(*x))
+    print(f"\n{'PASS' if res.ok else 'FAIL'}" + (f": {res.error}" if res.error else ""))
+    print(f"\nLab file used: {path}\nNext: qsl devices, then write your own lab (see the README).")
+    return 0 if res.ok else 1
+
+
 def cmd_inject(a):
     lab = Lab(a.lab)
     fault = {"kind": a.kind}
@@ -237,6 +290,10 @@ def main(argv=None):
     s.add_argument("kind", choices=sorted(KINDS))
     s.add_argument("params", nargs="*", help="key=value: for=2, count=3, bytes=16, ms=400")
     s.set_defaults(fn=cmd_inject)
+    s = sub.add_parser("demo", help="see it work: a GPS with faults, read on QNX, the trace decoded")
+    s.add_argument("--image", default="~/qnx-vm", help="directory made by mkqnximage --type=qemu")
+    s.add_argument("--ssh-port", type=int, default=2222)
+    s.set_defaults(fn=cmd_demo)
     s = sub.add_parser("devices", help="list the devices and their options")
     s.set_defaults(fn=cmd_devices)
     a = ap.parse_args(argv)

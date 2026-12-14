@@ -1,0 +1,19 @@
+# A cellular modem (AT commands) on /dev/ser4, read on QNX by at_probe: registration after
+# 3 s, an SMS, then the network lost for 2 s and the modem silent for 2 s.
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser4]
+device = "modem"
+baud = 115200
+register_after = 3.0
+lose_network = [[10, 12]]
+faults = [ { at = 15, kind = "silence", for = 2 } ]
+
+[run]
+duration = 30
+upload = ["../build/x86_64/at_probe"]
+qnx = "/tmp/at_probe /dev/ser4 20"
+expect = ["modem: QSL-M1", "registered: yes", "rssi: 18", "sms: sent", "network lost: 1,", "not answering: 1"]

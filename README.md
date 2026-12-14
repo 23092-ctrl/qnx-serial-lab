@@ -38,6 +38,7 @@ mkdir -p ~/qnx-vm && (cd ~/qnx-vm && mkqnximage --type=qemu --arch=x86_64 --ip=d
 source ~/qnx800/qnxsdp-env.sh && qnx/build.sh          # in bash
 
 pip install .                    # gives the qsl command (or run ./qsl.sh from the checkout)
+qsl demo                         # one command: a GPS with faults, read on QNX, the trace decoded
 qsl up labs/gps.toml             # boot QNX with /dev/ser2, ser3, ser4 wired to the host
 qsl run labs/gps.toml            # devices + faults + the QNX test, PASS or FAIL
 qsl test labs/ --junit out.xml   # every lab as a test suite
@@ -54,6 +55,7 @@ qsl down labs/gps.toml
 | `qsl show TRACE` | decode a trace: NMEA sentences with their checksum checked, Modbus frames field by field, the faults where they happened (`--faults-only`, `--port`) |
 | `qsl watch LAB` | follow a running lab's traffic, decoded, live |
 | `qsl inject LAB PORT KIND k=v` | inject a fault by hand while a lab runs: `qsl inject labs/live.toml ser3 silence for=2` |
+| `qsl demo` | one command to see it work: a GPS with faults read on QNX with `cat` and `grep` (nothing to build), the trace decoded |
 | `qsl check LAB` | read a lab file and report mistakes, without a VM |
 | `qsl devices` | the devices, their options, the faults |
 
@@ -90,9 +92,10 @@ command's output against `expect` (and `reject`) regular expressions. Exit statu
 |---|---|
 | `gps` | NMEA 0183 receiver: `$GPRMC` and `$GPGGA` for a vessel on a course, valid checksums. Answers the MediaTek rate command `$PMTK220,<ms>` with `$PMTK001,220,3` and switches rate; ignores commands with a bad checksum. A fix can be lost on a schedule (status V, quality 0, as real receivers report it) |
 | `modbus` | Modbus RTU slave: temperature, pressure and status in holding registers 0–2, a writable setpoint at 10. Functions 03 and 06; exception 01 for another function, 02 for a register outside the map; no answer to a bad CRC or another slave address, then it resynchronises, as on a real bus |
+| `modem` | Cellular modem, AT commands: `AT`, `ATE0/1`, `ATI`, `AT+CGMI`, `AT+CSQ`, `AT+CREG?`, SMS in text mode (`AT+CMGF=1`, `AT+CMGS`, the `> ` prompt, Ctrl-Z), `ATD…;`, `ERROR` for the rest. Registers `register_after` seconds after power-up; `lose_network` drops the registration on a schedule; echo per command as on real modems |
 | `echo` | A loopback wire, with an optional delay |
 | `replay` | Plays back what a device sent in a recorded trace, with its timing: the same bytes every run, for regression tests. `sync = "qnx"` starts the playback when the QNX program first writes, so it is aligned with the program and not with the lab's start (without it, a reply recorded at 0.16 s can arrive before the program has opened the port) |
-| yours | `device = "devices/thermostat.py:Thermostat"`: a class with `receive(data, now)` and `poll(now)`. [`labs/devices/thermostat.py`](labs/devices/thermostat.py) is a 52-line example with an ASCII protocol |
+| yours | `device = "devices/thermostat.py:Thermostat"`: a class with `receive(data, now)` and `poll(now)`. **[Write your own device in 10 minutes](docs/write-a-device.md)** walks through a weighing scale, from the class to a PASS on QNX; [`labs/devices/thermostat.py`](labs/devices/thermostat.py) is another example |
 
 ## Faults
 
@@ -150,6 +153,24 @@ played back to `nmea_watch`: the same lines and counts. PASS.
 **Your own device** ([`labs/thermostat.toml`](labs/thermostat.toml)): a thermostat with an
 ASCII protocol, driven from the QNX shell (`TEMP?`, `SET 24.0`, six seconds later `TEMP 24.0`). PASS.
 
+**A cellular modem** ([`labs/modem.toml`](labs/modem.toml)), driven on QNX by
+[`qnx/at_probe.c`](qnx/at_probe.c) like a telemetry unit at boot: registration after 3 s, an
+SMS, then the network lost for 2 s and the modem silent for 2 s.
+
+```
+  ATE0: OK
+  modem: QSL-M1
+  [ 2.98 s] registered on the network
+  signal: rssi 18 (-77 dBm)
+  SMS: +CMGS: 1
+  [10.08 s] NETWORK LOST (+CREG: 0,2)
+  [12.34 s] network back
+  [16.16 s] MODEM NOT ANSWERING
+  [17.23 s] modem back
+  registered: yes, rssi: 18, sms: sent, network lost: 1, not answering: 1
+PASS
+```
+
 **An existing program, unchanged** ([`labs/extra/libserialport-gps.toml`](labs/extra/libserialport-gps.toml)):
 `gps_monitor` from [libserialport-qnx](https://github.com/23092-ctrl/libserialport-qnx), which
 reads a GPS through libserialport, run against the simulated GPS at 9600 baud with faults:
@@ -167,16 +188,18 @@ PASS
 **The whole suite:**
 
 ```
-$ qsl test labs/ --junit results.xml
+$ qsl test labs/ labs/guide labs/extra --junit results.xml
 gps-replay           PASS   20.9 s
 gps                  PASS   20.9 s
 live                 PASS   20.9 s
 modbus               PASS   15.9 s
+modem                PASS   21.4 s
 thermostat           PASS    6.4 s
 three-devices        PASS   16.0 s
+scale                PASS   10.4 s
+libserialport-gps    PASS   20.9 s
 
-6/6 passed
-JUnit XML: results.xml
+9/9 passed
 ```
 
 **Faults by hand, watched live** ([`labs/live.toml`](labs/live.toml)): a Modbus sensor at
@@ -201,9 +224,9 @@ $ qsl watch labs/live.toml
 and modbus_poll on QNX counted the same: `timeouts: 5, bad crc: 3` (a 2 s silence, the two
 flipped bits, then 8 bytes of noise).
 
-23 host tests (`python3 -m unittest discover -s tests -t .`) check the devices against known
+27 host tests (`python3 -m unittest discover -s tests -t .`) check the devices against known
 values (CRC-16/MODBUS of "123456789" is 0x4B37, the NMEA checksum of `PMTK220,200` is 2C), the
-Modbus exceptions and resynchronisation, the fault timeline, the trace decoder, line-speed
+Modbus exceptions and resynchronisation, the modem's AT commands, echo and SMS, the fault timeline, the trace decoder, line-speed
 pacing, injected faults, replay timing and the lab file errors. They run
 on every push in GitHub Actions; the QNX labs need the SDP and run locally.
 
@@ -238,7 +261,8 @@ on every push in GitHub Actions; the QNX labs need the SDP and run locally.
 |---|---|
 | `qsl/` | the tool: `cli.py`, `lab.py` (lab files), `vm.py` (QEMU and ssh), `link.py` (the loop, line speed, traces), `runner.py` (a lab run, JUnit), `decode.py` (NMEA, Modbus), `faults.py`, `devices/` |
 | `labs/` | ready-to-run labs, a recorded GPS session, an example device of your own; `labs/extra/` needs libserialport-qnx |
-| `qnx/` | QNX test programs in C (POSIX termios), `build.sh` (x86_64 and aarch64le) |
+| `qnx/` | QNX test programs in C (POSIX termios): `nmea_watch`, `modbus_poll`, `at_probe`; `build.sh` (x86_64 and aarch64le) |
+| `docs/` | [the device-writing guide](docs/write-a-device.md), how the video was made |
 | `tests/` | host tests |
 
 ## License

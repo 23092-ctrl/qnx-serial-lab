@@ -237,3 +237,43 @@ class DecodeAndPacing(unittest.TestCase):
         self.assertEqual(f.outgoing(b"x", 10.5), b"")
         with self.assertRaises(ValueError):
             f.add({"kind": "silence"}, 0.0)
+
+
+class Modem(unittest.TestCase):
+    def talk(self, d, text, now):
+        d.receive(text, now)
+        return d.poll(now + 1)
+
+    def test_basic_commands_echo_and_errors(self):
+        d = make("modem", reply_ms=0)
+        self.assertEqual(self.talk(d, b"AT\r", 0.0), b"AT\r\r\nOK\r\n")  # echo on at power-up
+        self.assertEqual(self.talk(d, b"ATE0\r", 0.1), b"ATE0\r\r\nOK\r\n")  # its own echo, then off
+        self.assertEqual(self.talk(d, b"ATI\r", 0.2), b"\r\nQSL-M1\r\n\r\nOK\r\n")
+        self.assertEqual(self.talk(d, b"AT+FOO\r", 0.3), b"\r\nERROR\r\n")
+        self.assertEqual(self.talk(d, b"hello\r", 0.4), b"\r\nERROR\r\n")
+
+    def test_registration_signal_and_lost_network(self):
+        d = make("modem", reply_ms=0, register_after=3.0, lose_network=[[10, 12]])
+        self.talk(d, b"ATE0\r", 0.0)
+        self.assertIn(b"+CREG: 0,2", self.talk(d, b"AT+CREG?\r", 1.0))
+        self.assertIn(b"+CSQ: 99,99", self.talk(d, b"AT+CSQ\r", 1.0))
+        self.assertIn(b"+CREG: 0,1", self.talk(d, b"AT+CREG?\r", 3.5))
+        self.assertIn(b"+CSQ: 18,99", self.talk(d, b"AT+CSQ\r", 3.5))
+        self.assertIn(b"+CREG: 0,2", self.talk(d, b"AT+CREG?\r", 11.0))
+        self.assertIn(b"NO CARRIER", self.talk(d, b"ATD123;\r", 11.0))
+
+    def test_sms_text_mode(self):
+        d = make("modem", reply_ms=0, register_after=0)
+        self.talk(d, b"ATE0\r", 0.0)
+        self.assertIn(b"+CMS ERROR: 302", self.talk(d, b'AT+CMGS="+22200000000"\r', 0.1))  # PDU mode
+        self.talk(d, b"AT+CMGF=1\r", 0.2)
+        self.assertEqual(self.talk(d, b'AT+CMGS="+22200000000"\r', 0.3), b"\r\n> ")
+        self.assertEqual(self.talk(d, b"boat 7 ok\x1a", 0.4), b"\r\n+CMGS: 1\r\n\r\nOK\r\n")
+        self.assertEqual(d.events[-1][1], "SMS to +22200000000: 'boat 7 ok'")
+
+    def test_commands_split_across_chunks(self):
+        d = make("modem", reply_ms=0)
+        d.receive(b"ATE", 0.0)
+        d.receive(b"0\r\nAT", 0.01)
+        d.receive(b"\r", 0.02)
+        self.assertEqual(d.poll(1.0), b"ATE0\r\n\r\nOK\r\n\r\nOK\r\n")
