@@ -7,6 +7,8 @@ recorded session played back, or a device you write in about 50 lines of Python.
 a timeline you choose (a cable unplugged, a flipped bit, noise on the line, a slow device), every
 byte is recorded, and a lab file can run your QNX program against it all and say PASS or FAIL.
 
+**Demo video (2:32):** https://youtu.be/hdrsPL1b8m4
+
 ```
  host (Linux)                                         QNX 8.0 in QEMU
  ┌───────────────────────────────┐                    ┌──────────────────────────────┐
