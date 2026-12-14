@@ -153,6 +153,18 @@ class ReplayAndLab(unittest.TestCase):
         self.assertTrue(d.done(2.0))
         os.unlink(t.name)
 
+    def test_replay_synced_to_the_programs_first_write(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as t:
+            for r in [{"t": 0.2, "port": "ser2", "dir": "qnx>dev", "hex": "24"},
+                      {"t": 0.3, "port": "ser2", "dir": "dev>qnx", "hex": "6f6b"}]:
+                t.write(json.dumps(r) + "\n")
+        d = make("replay", trace=t.name, sync="qnx")
+        self.assertEqual(d.poll(5.0), b"")          # nothing until the program writes
+        d.receive(b"$", 7.0)
+        self.assertEqual(d.poll(7.05), b"")
+        self.assertEqual(d.poll(7.1), b"ok")       # 0.1 s after the write, as recorded
+        os.unlink(t.name)
+
     def test_lab_errors_are_reported_before_the_vm(self):
         def lab(text):
             with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:

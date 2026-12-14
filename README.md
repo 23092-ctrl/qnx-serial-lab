@@ -79,7 +79,7 @@ command's output against `expect` (and `reject`) regular expressions. Exit statu
 | `gps` | NMEA 0183 receiver: `$GPRMC` and `$GPGGA` for a vessel on a course, valid checksums. Answers the MediaTek rate command `$PMTK220,<ms>` with `$PMTK001,220,3` and switches rate; ignores commands with a bad checksum. A fix can be lost on a schedule (status V, quality 0, as real receivers report it) |
 | `modbus` | Modbus RTU slave: temperature, pressure and status in holding registers 0–2, a writable setpoint at 10. Functions 03 and 06; exception 01 for another function, 02 for a register outside the map; no answer to a bad CRC or another slave address, then it resynchronises, as on a real bus |
 | `echo` | A loopback wire, with an optional delay |
-| `replay` | Plays back what a device sent in a recorded trace, with its timing: the same bytes every run, for regression tests |
+| `replay` | Plays back what a device sent in a recorded trace, with its timing: the same bytes every run, for regression tests. `sync = "qnx"` starts the playback when the QNX program first writes, so it is aligned with the program and not with the lab's start (without it, a reply recorded at 0.16 s can arrive before the program has opened the port) |
 | yours | `device = "devices/thermostat.py:Thermostat"`: a class with `receive(data, now)` and `poll(now)`. [`labs/devices/thermostat.py`](labs/devices/thermostat.py) is a 52-line example with an ASCII protocol |
 
 ## Faults
@@ -138,7 +138,7 @@ played back to `nmea_watch`: the same lines and counts. PASS.
 **Your own device** ([`labs/thermostat.toml`](labs/thermostat.toml)): a thermostat with an
 ASCII protocol, driven from the QNX shell (`TEMP?`, `SET 24.0`, six seconds later `TEMP 24.0`). PASS.
 
-18 host tests (`python3 -m unittest discover -s tests -t .`) check the devices against known
+19 host tests (`python3 -m unittest discover -s tests -t .`) check the devices against known
 values (CRC-16/MODBUS of "123456789" is 0x4B37, the NMEA checksum of `PMTK220,200` is 2C), the
 Modbus exceptions and resynchronisation, the fault timeline and the lab file errors. They run
 on every push in GitHub Actions; the QNX labs need the SDP and run locally.

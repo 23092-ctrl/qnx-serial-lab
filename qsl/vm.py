@@ -117,7 +117,13 @@ def down(lab):
 
 def upload(lab, paths):
     if paths:
-        subprocess.run(["scp", *SSH_OPTS, "-q", "-P", str(lab.ssh_port), *paths, "root@127.0.0.1:/tmp/"], check=True, timeout=120)
+        missing = [p for p in paths if not os.path.exists(p)]
+        if missing:
+            raise RuntimeError(f"upload: no file {', '.join(missing)} (build it first: qnx/build.sh)")
+        r = subprocess.run(["scp", *SSH_OPTS, "-P", str(lab.ssh_port), *paths, "root@127.0.0.1:/tmp/"],
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise RuntimeError(f"upload to QNX failed: {r.stderr.strip()}")
 
 
 def quote(s):

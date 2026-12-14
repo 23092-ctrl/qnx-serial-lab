@@ -9,6 +9,7 @@ ssh_port = 2222
 device = "replay"
 trace = "recorded/gps-session.jsonl"
 port = "ser2"
+sync = "qnx"                    # start when nmea_watch sends its first command
 
 [run]
 duration = 25
