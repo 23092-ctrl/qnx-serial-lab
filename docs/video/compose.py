@@ -211,7 +211,7 @@ def dur(path):
 
 os.makedirs(f"{V}/frames", exist_ok=True)
 GAP = 0.8
-D = {n: dur(f"{V}/n{n}.wav") + GAP for n in [f"{k:02d}" for k in range(1, 13)]}
+D = {n: dur(f"{V}/n{n}.wav") + GAP for n in [f"{k:02d}" for k in range(1, 14)]}
 W1 = (240, 246, 252)
 not_trace = lambda l: not l.startswith("running ") or True
 scenes = [
@@ -229,14 +229,17 @@ scenes = [
     split("live", "live_inject", "live_watch", "qsl inject (left) and qsl watch (right), while the program runs", D["07"], window=(8.0, 20.5)),
     terminal("libsp", "libsp", "Existing code, unchanged: gps_monitor from libserialport-qnx", "real run", D["08"],
              keep=lambda l: "kn  course" not in l and not l.startswith("    [")),
-    terminal("thermo", "thermostat", "Your own device: a 52-line Python class", "real run", D["09"]),
-    terminal("suite", "suite", "qsl test: every lab as a test suite, JUnit for CI", "real run", D["10"]),
+    terminal("modem", "modem", "A cellular modem (AT commands), driven on QNX by at_probe", "real run", D["09"],
+             keep=lambda l: not l.startswith("  expect")),
+    terminal("thermo", "thermostat", "Your own device: a 52-line Python class", "real run", D["10"]),
+    terminal("suite", "suite", "qsl test: every lab as a test suite, JUnit for CI", "real run", D["11"]),
     bullets("hood", "Under the hood", [("3 × 16550 UARTs in QEMU", "ser2 = COM2; ser3, ser4 = isa-serial on IRQ 5 and 7, a second devc-ser8250"),
                                         ("One select() loop on the host", "device, faults, line speed (baud), QNX; every byte to a JSON-lines trace"),
-                                        ("23 host tests in CI · pip install", "CRC-16/MODBUS, NMEA checksums, decoder, pacing, faults, replay")], D["11"]),
+                                        ("27 host tests in CI · pip install", "CRC-16/MODBUS, NMEA checksums, AT commands, decoder, pacing, faults, replay")], D["12"]),
     card("end", [("qnx-serial-lab", f(SANS, "Bold", 110), 160, W1),
                  ("Your serial code, tested on QNX, before the hardware arrives.", f(SANS, "Regular", 44), 80, (190, 200, 210)),
-                 ("github.com/23092-ctrl/qnx-serial-lab · MIT", f(SANS, "Regular", 34), 70, GREEN)], D["12"]),
+                 ("pip install .  ·  qsl demo  ·  docs/write-a-device.md", f(MONO, "Regular", 32), 64, (190, 200, 210)),
+                 ("github.com/23092-ctrl/qnx-serial-lab · MIT", f(SANS, "Regular", 34), 70, GREEN)], D["13"]),
 ]
 with open(f"{V}/list.txt", "w") as fl:
     for states in scenes:

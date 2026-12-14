@@ -6,7 +6,8 @@
 06|Every byte is recorded. q s l show decodes the trace: each NMEA sentence with its checksum checked, each Modbus frame field by field, and the faults right where they happened.
 07|Faults can also be injected by hand while the program runs. On the left, a silence, two corrupted replies, then noise. On the right, q s l watch shows the traffic live, and the damaged frames as they pass.
 08|Existing code runs unchanged. This is g p s monitor, from our port of lib serial port to QNX, reading the simulated GPS at nine thousand six hundred baud. Every fault is reported. Pass.
-09|A device of your own is a small Python class. This thermostat speaks a text protocol, driven here from the QNX shell.
-10|And q s l test runs every lab as a test suite, with a JUnit report for continuous integration. Six labs, six passes, replay included.
-11|Under the hood: three sixteen five fifty UARTs in QEMU, a second d e v c ser eight two five oh for the extra ports, one select loop on the host, line speed paced like a real wire. Twenty three host tests run on every push. Install it with pip.
-12|q n x serial lab. Your serial code, tested on QNX, before the hardware arrives.
+09|A cellular modem speaks AT commands. On QNX, a telemetry program waits for the network, sends an SMS, then notices when the network drops and when the modem stops answering.
+10|A device of your own is a small Python class. This thermostat speaks a text protocol, driven here from the QNX shell.
+11|And q s l test runs every lab as a test suite, with a JUnit report for continuous integration. Nine labs, nine passes. To try it, one command: q s l demo. And a guide shows how to write your own device in ten minutes.
+12|Under the hood: three sixteen five fifty UARTs in QEMU, a second d e v c ser eight two five oh for the extra ports, one select loop on the host, line speed paced like a real wire. Twenty seven host tests run on every push. Install it with pip.
+13|q n x serial lab. Your serial code, tested on QNX, before the hardware arrives.
