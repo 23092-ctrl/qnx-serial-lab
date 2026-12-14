@@ -1,0 +1,22 @@
+# A marine GPS on /dev/ser2 that misbehaves like real hardware.
+# qsl run labs/gps.toml runs nmea_watch on QNX against it and checks what it reports.
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser2]
+device = "gps"
+rate_hz = 1
+fix_lost = [[9, 12]]                          # fix lost from 9 to 12 s, sentences keep coming
+seed = 3
+faults = [
+  { at = 6,  kind = "corrupt", count = 2 },   # two sentences with a flipped bit
+  { at = 14, kind = "silence", for = 2.5 },   # receiver silent: cable unplugged
+]
+
+[run]
+duration = 25
+upload = ["../build/x86_64/nmea_watch"]
+qnx = "/tmp/nmea_watch /dev/ser2 20"
+expect = ["rate ack: yes", "bad checksum: 2,", "silences: 1,", "fix lost: 1,"]

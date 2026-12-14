@@ -1,0 +1,22 @@
+# Your own device: a thermostat with an ASCII protocol, written in about 50 lines of Python
+# (devices/thermostat.py), on /dev/ser4.
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser4]
+device = "devices/thermostat.py:Thermostat"
+heat_per_s = 0.5
+
+[run]
+duration = 15
+qnx = """
+stty raw -echo < /dev/ser4
+exec 3<>/dev/ser4
+echo "TEMP?" >&3; read -r a <&3; echo "before: $a"
+echo "SET 24.0" >&3; read -r b <&3; echo "set: $b"
+sleep 6
+echo "TEMP?" >&3; read -r c <&3; echo "after 6 s: $c"
+"""
+expect = ["before: TEMP 21.0", "set: OK", "after 6 s: TEMP 24.0"]

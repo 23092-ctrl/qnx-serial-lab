@@ -1,0 +1,17 @@
+# Three devices at once: a GPS on ser2, a Modbus sensor on ser3, a loopback wire on ser4.
+# qsl up labs/bench.toml, then work on QNX by hand (ssh -p 2222 root@127.0.0.1) while
+# qsl run labs/bench.toml --duration 600 keeps the devices talking.
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser2]
+device = "gps"
+
+[ports.ser3]
+device = "modbus"
+
+[ports.ser4]
+device = "echo"
+delay_ms = 2

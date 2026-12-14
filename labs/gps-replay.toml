@@ -1,0 +1,17 @@
+# The GPS session recorded by labs/gps.toml, played back byte for byte with its timing:
+# the same input every run, for regression tests of nmea_watch (or any NMEA reader).
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser2]
+device = "replay"
+trace = "recorded/gps-session.jsonl"
+port = "ser2"
+
+[run]
+duration = 25
+upload = ["../build/x86_64/nmea_watch"]
+qnx = "/tmp/nmea_watch /dev/ser2 20"
+expect = ["rate ack: yes", "bad checksum: 2,", "silences: 1,", "fix lost: 1,"]

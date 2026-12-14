@@ -1,0 +1,13 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  host:
+    # The devices, faults, lab files and replay, without QEMU or QNX (whose SDP needs a license).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -t . -v
+      - run: for l in labs/*.toml; do python -m qsl check "$l"; done

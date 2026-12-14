@@ -1,0 +1,34 @@
+# Three devices at once, two QNX programs at once: a GPS on ser2 read by nmea_watch, a Modbus
+# sensor on ser3 polled by modbus_poll, and a loopback wire on ser4 checked with plain shell
+# tools. Each device has its own faults.
+
+[vm]
+image = "~/qnx-vm"
+ssh_port = 2222
+
+[ports.ser2]
+device = "gps"
+faults = [ { at = 5, kind = "silence", for = 2 } ]
+
+[ports.ser3]
+device = "modbus"
+faults = [ { at = 8, kind = "corrupt", count = 2 } ]
+
+[ports.ser4]
+device = "echo"
+delay_ms = 2
+
+[run]
+duration = 25
+upload = ["../build/x86_64/nmea_watch", "../build/x86_64/modbus_poll"]
+qnx = """
+stty raw -echo < /dev/ser4
+/tmp/nmea_watch /dev/ser2 15 > /tmp/gps.txt &
+/tmp/modbus_poll /dev/ser3 15 > /tmp/modbus.txt &
+(sleep 1; echo loopback-ok > /dev/ser4) &
+echo "ser4 echo: $(head -c 12 /dev/ser4)"
+wait
+tail -1 /tmp/gps.txt
+tail -1 /tmp/modbus.txt
+"""
+expect = ["ser4 echo: loopback-ok", "silences: 1,", "bad crc: 2,", "timeouts: 0,"]
